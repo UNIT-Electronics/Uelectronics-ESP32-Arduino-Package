@@ -11,7 +11,8 @@ What changes versus upstream:
   boards in UNIT_BOARDS, each generated from the upstream block of its chip so
   the menus always match the core version.
 - variants/ keeps only the folders those boards use, plus patches/variants/.
-- platform.txt is renamed to "ESP32 Uelectronics" with the package version.
+- platform.txt is renamed to "ESP32 Uelectronics" with the package version, and
+  gets the Windows long-path fix described at CXX_MULTILIB.
 """
 import os
 import re
@@ -20,6 +21,26 @@ import sys
 
 # Generic Dev Modules shipped in the package (upstream ids, in menu order)
 GENERIC = ["esp32_family", "esp32", "esp32s2", "esp32s3", "esp32c3", "esp32c5", "esp32c6", "esp32h2", "esp32p4"]
+
+# Windows long-path fix for the RISC-V chips.
+# GCC reaches the C++ multilib headers (bits/c++config.h) through an unnormalized
+# path, ".../tools/esp-rv32/2512/lib/gcc/../../lib/gcc/riscv32-esp-elf/15.2.0/
+# ../../../../riscv32-esp-elf/include/c++/15.2.0/riscv32-esp-elf/<multilib>/",
+# which passes the 260-character Windows limit once the user name is longer than
+# 8 characters, so every RISC-V sketch fails with
+# "bits/c++config.h: No such file or directory". Adding the same folder with a
+# normalized path as -isystem makes GCC find it about 60 characters earlier.
+# The multilib folder per chip comes from "riscv32-esp-elf-g++ <cpp_flags>
+# -print-multi-directory"; update it together with the toolchain.
+RV_CXX_DIR = "riscv32-esp-elf/include/c++/15.2.0/riscv32-esp-elf"
+CXX_MULTILIB = {
+    "esp32c3": "rv32imc_zicsr_zifencei/ilp32/no-rtti",
+    "esp32c5": "rv32imac_zicsr_zifencei_zaamo_zalrsc/ilp32/no-rtti",
+    "esp32c6": "rv32imac_zicsr_zifencei_zaamo_zalrsc/ilp32/no-rtti",
+    "esp32h2": "rv32imac_zicsr_zifencei_zaamo_zalrsc/ilp32/no-rtti",
+    "esp32p4": "rv32imafc_zicsr_zifencei_zaamo_zalrsc/ilp32f/no-rtti",
+}
+XTENSA_MCUS = {"esp32", "esp32s2", "esp32s3"}
 
 C6_4MB_DROP = re.compile(r"(8MB|16MB|_2MB$|^fatflash$)")
 
@@ -128,6 +149,10 @@ def main(upstream, patches, outdir, version):
     for bid, parent, overrides, default_first, keep in UNIT_BOARDS:
         out += make_unit_block(bid, blocks[parent], overrides, default_first, keep)
     open(os.path.join(dst, "boards.txt"), "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+    mcus = {line.split("=", 1)[1] for line in out if ".build.mcu=" in line and not line.startswith("#")}
+    unknown = mcus - set(CXX_MULTILIB) - XTENSA_MCUS
+    if unknown:
+        sys.exit(f"no CXX_MULTILIB entry for {sorted(unknown)}")
 
     for v in sorted(variants):
         shutil.copytree(os.path.join(upstream, "variants", v), os.path.join(dst, "variants", v))
@@ -138,6 +163,15 @@ def main(upstream, patches, outdir, version):
     text = open(pt, encoding="utf-8").read()
     text = re.sub(r"(?m)^name=.*$", "name=ESP32 Uelectronics", text, count=1)
     text = re.sub(r"(?m)^version=.*$", f"version={version}", text, count=1)
+    if not re.search(r"(?m)^compiler\.cpp\.extra_flags=$", text):
+        sys.exit("platform.txt: compiler.cpp.extra_flags is not empty, merge the long-path fix by hand")
+    fix = ["# UNIT: Windows long-path fix, see CXX_MULTILIB in tools/build_package.py",
+           "compiler.cpp.extra_flags={compiler.cpp.longpath_fix.{build.mcu}}"]
+    for mcu in sorted(XTENSA_MCUS):
+        fix.append(f"compiler.cpp.longpath_fix.{mcu}=")
+    for mcu, multilib in sorted(CXX_MULTILIB.items()):
+        fix.append(f'compiler.cpp.longpath_fix.{mcu}="-isystem{{runtime.tools.esp-rv32.path}}/{RV_CXX_DIR}/{multilib}"')
+    text = re.sub(r"(?m)^compiler\.cpp\.extra_flags=$", lambda m: "\n".join(fix), text, count=1)
     open(pt, "w", encoding="utf-8", newline="\n").write(text)
 
     print(f"{dst}\n  boards: {', '.join(GENERIC[1:] + [b[0] for b in UNIT_BOARDS])}\n  variants: {len(os.listdir(os.path.join(dst, 'variants')))}")

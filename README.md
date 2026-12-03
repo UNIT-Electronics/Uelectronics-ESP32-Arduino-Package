@@ -2,6 +2,11 @@
 
 The **Uelectronics-ESP32 Arduino Package** brings the UNIT Electronics ESP32 boards to the Arduino IDE: the **DualMCU** line, the **UNIT PULSAR** family and the **Touch Dot ESP32-S3**. It is built on the official [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) by Espressif, with the board definitions and pin maps of each UNIT board added.
 
+## What's New in 4.0.1
+
+- **Fix for Windows:** sketches for the RISC-V boards (PULSAR ESP32-C5, ESP32-C6, ESP32-H2 and the C3, C5, C6, H2 and P4 Dev Modules) failed with `fatal error: bits/c++config.h: No such file or directory` when the Windows user name was longer than 8 characters. See [Troubleshooting](#troubleshooting).
+- Same arduino-esp32 4.0.0 core, boards and tools as 4.0.0.
+
 ## What's New in 4.0.0
 
 - **New board: UNIT PULSAR ESP32-C5 SENSE (UE0134).** Dual-band Wi-Fi 6 (2.4 / 5 GHz), Bluetooth LE 5 and IEEE 802.15.4 (Zigbee / Thread), 8 MB flash and 8 MB PSRAM, onboard sensor block, microSD and QWIIC.
@@ -77,6 +82,16 @@ Pinout, schematic and examples: [UNIT PULSAR ESP32-C5 repository](https://github
 3. Open **Tools > Board > Boards Manager**, search for **UNIT Electronics ESP32** and install it.
 4. Select your board under **Tools > Board > UNIT Electronics ESP32**.
 
+## Troubleshooting
+
+**A new version does not show up in the Boards Manager.** Arduino IDE 2 downloads the board indexes again only about once a day. To force it, open **File > Preferences**, click **OK** without changes and reopen the Boards Manager. If it is still missing, edit one character of any URL in **Additional boards manager URLs**, put it back and click **OK**.
+
+**`fatal error: bits/c++config.h: No such file or directory` on Windows.** The compiler path passed the 260-character Windows limit. Install version **4.0.1** or later, which fixes it. With 4.0.0, or if it still happens with a very long user name, enable long paths in Windows. Run this once in PowerShell **as administrator**, then restart the Arduino IDE:
+
+```powershell
+New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
+```
+
 ## Repository Layout
 
 | Path | Content |
@@ -92,13 +107,18 @@ Release archives are published as GitHub Release assets, not stored in the repos
 
 ```bash
 # 1. Download and extract the official core, e.g. esp32-core-4.0.0.zip
-# 2. Build the platform
-python tools/build_package.py esp32-core-4.0.0 patches out 4.0.0
-# 3. Zip it and update the index
-python tools/make_release.py out/Uelectronics-esp32-4.0.0 package_Uelectronics_esp32_index.json \
+# 2. Build the platform (package version 4.0.1)
+python tools/build_package.py esp32-core-4.0.0 patches out 4.0.1
+# 3. Zip it and update the index. The last argument is the arduino-esp32 version,
+#    needed when it differs from the package version.
+python tools/make_release.py out/Uelectronics-esp32-4.0.1 package_Uelectronics_esp32_index.json \
     package_esp32_index.json out \
-    https://github.com/UNIT-Electronics/Uelectronics-ESP32-Arduino-Package/releases/download/v4.0.0
+    https://github.com/UNIT-Electronics/Uelectronics-ESP32-Arduino-Package/releases/download/v4.0.1 4.0.0
 ```
+
+`make_release.py` rewrites the whole index file. To keep the pull request diff small, paste only the new platform entry (and any new tools) into the existing file.
+
+Before publishing, test the zip on Windows installed under `C:\Users\<user>\AppData\Local\Arduino15`, not from a short folder such as `C:\a`: path-length problems only show up there.
 
 ## Documentation
 

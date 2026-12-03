@@ -1,12 +1,14 @@
 """Zip a built platform folder and add it to package_Uelectronics_esp32_index.json.
 
 Usage:
-    python make_release.py <platform dir> <current index.json> <espressif index.json> <out dir> <url base>
+    python make_release.py <platform dir> <current index.json> <espressif index.json> <out dir> <url base> [core version]
 
 <platform dir>       output of build_package.py, e.g. .../Uelectronics-esp32-4.0.0
 <espressif index>    package_esp32_index.json from Espressif (source of the tool entries)
 <url base>           where the zip will live, e.g.
                      https://github.com/UNIT-Electronics/Uelectronics-ESP32-Arduino-Package/releases/download/v4.0.0
+[core version]       arduino-esp32 release the platform was built from, when it differs
+                     from the package version (e.g. package 4.0.1 built on core 4.0.0)
 
 Writes <out dir>/Uelectronics-esp32-<version>.zip and <out dir>/package_Uelectronics_esp32_index.json.
 """
@@ -44,7 +46,7 @@ def make_zip(src, dst):
                     z.writestr(info, f.read())
 
 
-def main(platform_dir, index_path, espressif_index, out_dir, url_base):
+def main(platform_dir, index_path, espressif_index, out_dir, url_base, core_version=None):
     platform_txt = open(os.path.join(platform_dir, "platform.txt"), encoding="utf-8").read()
     version = re.search(r"(?m)^version=(.+)$", platform_txt).group(1).strip()
 
@@ -55,7 +57,7 @@ def main(platform_dir, index_path, espressif_index, out_dir, url_base):
     sha = hashlib.sha256(data).hexdigest()
 
     esp = json.load(open(espressif_index, encoding="utf-8"))["packages"][0]
-    upstream = next(p for p in esp["platforms"] if p["version"] == version)
+    upstream = next(p for p in esp["platforms"] if p["version"] == (core_version or version))
 
     index = json.load(open(index_path, encoding="utf-8"))
     pkg = next(p for p in index["packages"] if p["name"] == PACKAGER)
@@ -96,4 +98,4 @@ def main(platform_dir, index_path, espressif_index, out_dir, url_base):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:6])
+    main(*sys.argv[1:7])
